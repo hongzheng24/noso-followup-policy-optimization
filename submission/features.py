@@ -41,7 +41,21 @@ FEATURE_NAMES = (
 )
 
 
-def featurize(observation):
+def featurize(observation: Dict[str, Any]) -> List[float]:
+    '''
+    Create a 1D feature vector for an observation, in which the categorical values
+    are flattened and one-hot encoded.
+
+    Parameter
+    =========
+    observation: Dict[str, Any]
+        Observation object to be featurized.
+
+    Returns
+    =======
+    featurized_observation: List[float]
+        1D feature vector.
+    '''
     sample = []
     for field in NUMERIC_FIELDS:
         sample.append(float(observation.get(field, 0)) or 0)

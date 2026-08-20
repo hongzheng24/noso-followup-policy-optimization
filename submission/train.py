@@ -1,6 +1,7 @@
 from __future__ import annotations
 import os
 from pathlib import Path
+from typing import Any, Dict, List
  
 import argparse
 import json
@@ -24,7 +25,19 @@ ACTIONS = [
 ]
 
 
-def load_samples(filepath: str):
+def load_samples(filepath: str) -> List[Dict[str, Any]]:
+    '''
+    Load JSON objects from log files.
+
+    Parameters
+    ==========
+    filepath: str
+        Filepath to log files.
+    
+    Returns
+    =======
+    samples: List[Dict[str, Any]]
+    '''
     samples = []
     with open(filepath) as f:
         for line in f:
@@ -32,12 +45,40 @@ def load_samples(filepath: str):
     return samples
 
 
-def get_features(observation: dict[str, any], action: str):
+def get_features(observation: Dict[str, Any], action: str) -> List[float]:
+    '''
+    Featurize logged step into a vector with its observation and action.
+
+    Parameters
+    ==========
+    observation: Dict[str, Any]
+        Observation for current logged step.
+    action: str
+        Action taken.
+
+    Returns
+    =======
+    features: List[float]
+        Featurized vector containing the observation and action.
+    '''
     action_feature = [1.0 if action == x else 0.0 for x in ACTIONS]
     return featurize(observation) + action_feature
 
 
-def fit_reward_model(samples):
+def fit_reward_model(samples: List[Dict[str, Any]]) -> GradientBoostingRegressor:
+    '''
+    Train reward model.
+
+    Parameter
+    ========
+    samples: List[Dict[str, Any]]
+        Sample training logs.
+    
+    Returns
+    =======
+    model: GradientBoostingRegressor
+        Trained gradient boosted regressor reward model.
+    '''
     X = [get_features(sample['observation'], sample['action']) for sample in samples]
     y = [sample['reward'] for sample in samples]
 
@@ -54,12 +95,35 @@ def fit_reward_model(samples):
 
 
 def calculate_advantage_weights(
-        samples,
-        reward_model,
-        temperature,
-        min_weight,
-        max_weight
-):
+        samples: List[Dict[str, Any]],
+        reward_model: GradientBoostingRegressor,
+        temperature: float,
+        min_weight: float,
+        max_weight: float
+) -> List[float]:
+    '''
+    Calculate advantage weights for Advantage Weighted Regression (AWR).
+    For each sample, compute the difference between reward of action taken and
+    mean reward of all actions from the same state. Smooth and clip.
+
+    Parameters
+    ==========
+    samples: List[Dict[str, Any]]
+        List of sample training logs.
+    reward_model: GradientBoostingRegressor
+        Leaned reward model.
+    temperature: float
+        Advantage weight temperature.
+    min_weight: float
+        Min advantage weight.
+    max_weight: float
+        Max advantage weight.
+
+    Returns
+    =======
+    weights: List[floats]
+        Calculated advantage weights.
+    '''
     weights = []
 
     for sample in samples:
@@ -77,7 +141,25 @@ def calculate_advantage_weights(
 
 
 
-def fit_bc_classifier(samples, weights):
+def fit_bc_classifier(
+        samples: List[Dict[str, Any]],
+        weights: List[float]
+) -> LogisticRegression:
+    '''
+    Train behavior cloning model constrained on advantage weights for Advantage Weight Regression (AWR).
+
+    Parameters
+    ==========
+    samples: List[Dict[str, Any]]
+        List of sample training logs.
+    weights: List[float]
+        List of advantage weights.
+
+    Returns
+    =======
+    model: LogisticRegression
+        Logistic regression behavior cloning model.
+    '''
     X = [featurize(sample['observation']) for sample in samples]
     y = [sample['action'] for sample in samples]
 
@@ -102,6 +184,7 @@ def main():
     min_weight = args.min_weight
     max_weight = args.max_weight
 
+    # Train reward and behavior cloning model
     samples = load_samples(data_dir)
     reward_model = fit_reward_model(samples)
     weights = calculate_advantage_weights(
@@ -109,6 +192,7 @@ def main():
     )
     bc_classifier = fit_bc_classifier(samples, weights)
 
+    # Save models
     working_dir = Path(__file__).parent.resolve()
     with open(os.path.join(working_dir, out_dir, 'TEST_reward_model.pkl'), 'wb') as f:
         pickle.dump(reward_model, f)
