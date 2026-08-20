@@ -28,9 +28,6 @@ def step_ips(policy: PolicyFn, path: str, clip: float = 20.0) -> Dict[str, float
         history: List[Dict[str, Any]] = []
         for row in ep:
             observation = row["observation"]
-            # History passed to the policy reflects the LOGGED trajectory
-            # (the old policy's), since that's the only trajectory we
-            # actually observed up to this point.
             chosen_action = policy(dict(observation), list(history))
             n_total += 1
 
